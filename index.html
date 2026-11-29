@@ -76,9 +76,8 @@ h1,h2,h3{line-height:1.1;font-family:var(--head);color:var(--ink);margin:0;lette
 
 /* projects: cards stack on top of each other while scrolling */
 .stack{margin-top:48px;padding-bottom:40px}
-.card{position:sticky;top:28px;background:var(--tint);border:1px solid var(--line);border-radius:22px;padding:44px;margin-bottom:48px;min-height:520px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:center;transform-origin:50% 0}
-.card:nth-child(2){top:44px}
-.card:nth-child(3){top:60px}
+.card{position:relative;background:var(--tint);border:1px solid var(--line);border-radius:22px;padding:44px;margin-bottom:48px;min-height:520px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:center;transform-origin:50% 0}
+.card.can-stack{position:sticky;top:var(--stack-top,28px)}
 .card .kicker{font-size:14px;color:var(--soft);margin:0 0 14px}
 .card h3{font-size:clamp(28px,3.4vw,40px);font-weight:800;line-height:1.1}
 .card p{margin:16px 0 0}
@@ -93,7 +92,6 @@ h1,h2,h3{line-height:1.1;font-family:var(--head);color:var(--ink);margin:0;lette
 .nums b small{font-size:16px;font-weight:600;color:var(--soft)}
 .nums span{display:block;font-size:13px;color:var(--soft);margin-top:6px}
 .empty{border:1.5px dashed #D9D5DF;border-radius:10px;min-height:256px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:14px;color:var(--soft);padding:16px}
-@media (max-width:820px),(max-height:820px){.card{position:relative;top:auto!important}}
 @media (max-width:820px){.card{grid-template-columns:1fr;padding:26px 22px;min-height:0;gap:28px}}
 .flow{list-style:none;margin:0;padding:0;counter-reset:f}
 .flow li{position:relative;padding:0 0 16px 34px;font-size:15px;line-height:1.45;color:var(--text)}
@@ -157,16 +155,18 @@ h1,h2,h3{line-height:1.1;font-family:var(--head);color:var(--ink);margin:0;lette
 .core circle{transform-box:fill-box;transform-origin:center;transform:scale(.4);transition:transform .6s .25s ease}
 .flower.open .core circle{transform:scale(1)}
 
-/* scroll reveal, only where the browser ties it to scroll position */
+/* Entry animations also work without CSS scroll timelines. */
+.scroll-enter.is-pending{opacity:0;transform:translateY(10px)}
+.scroll-enter.is-visible{animation:fade .6s ease both}
 @supports (animation-timeline: view()){
-  .reveal{animation:fade linear both;animation-timeline:view();animation-range:entry 0% entry 35%}
-  .card{animation:sink linear both;animation-timeline:view();animation-range:exit-crossing 0% exit-crossing 60%}
+  .card.can-stack:not(.scroll-enter){animation:sink linear both;animation-timeline:view();animation-range:exit-crossing 0% exit-crossing 60%}
   @keyframes sink{to{transform:scale(.94);filter:brightness(.97)}}
 }
 
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
   *,*::before,*::after{animation:none!important;transition:none!important}
+  .scroll-enter.is-pending{opacity:1;transform:none}
   .br path,.br.inner path,.core circle{transform:scale(1)!important}
   .bubble{transform:none}
 }
@@ -321,6 +321,53 @@ h1,h2,h3{line-height:1.1;font-family:var(--head);color:var(--ink);margin:0;lette
 
 <script>
 (function(){
+
+  // Reveal once on entry. Cards only stack when their full height fits the screen.
+  (function(){
+    var reduced=matchMedia('(prefers-reduced-motion: reduce)');
+    var cards=Array.from(document.querySelectorAll('.card')),queued=false;
+    function layout(){
+      queued=false;
+      cards.forEach(function(card,i){
+        var top=28+i*16;
+        card.style.setProperty('--stack-top',top+'px');
+        card.classList.toggle('can-stack',!reduced.matches&&card.offsetHeight+top+24<=innerHeight);
+      });
+    }
+    function scheduleLayout(){if(!queued){queued=true;requestAnimationFrame(layout)}}
+    layout();
+    addEventListener('resize',scheduleLayout);
+    addEventListener('orientationchange',scheduleLayout);
+    if(document.fonts)document.fonts.ready.then(scheduleLayout);
+    if('ResizeObserver' in window)new ResizeObserver(scheduleLayout).observe(document.querySelector('.stack'));
+
+    var observer;
+    function show(el){
+      el.classList.remove('is-pending');
+      el.classList.add('is-visible');
+      function finish(){el.classList.remove('scroll-enter','is-visible')}
+      el.addEventListener('animationend',finish,{once:true});
+      // Clean up even if the browser cancels an animation during rotation or a motion-preference change.
+      setTimeout(finish,700);
+    }
+    if(!reduced.matches&&'IntersectionObserver' in window){
+      observer=new IntersectionObserver(function(entries){
+        entries.forEach(function(entry){if(entry.isIntersecting){show(entry.target);observer.unobserve(entry.target)}});
+      },{threshold:0,rootMargin:'0px 0px -24px 0px'});
+      document.querySelectorAll('.reveal,.card').forEach(function(el){
+        el.classList.add('scroll-enter','is-pending');observer.observe(el);
+      });
+    }
+    function motionChanged(){
+      scheduleLayout();
+      if(reduced.matches){
+        if(observer)observer.disconnect();
+        document.querySelectorAll('.scroll-enter').forEach(function(el){el.classList.remove('scroll-enter','is-pending','is-visible')});
+      }
+    }
+    if(reduced.addEventListener)reduced.addEventListener('change',motionChanged);
+    else if(reduced.addListener)reduced.addListener(motionChanged);
+  })();
 
   // greeting cycles: Hi -> 你好 -> Halo
   (function(){
