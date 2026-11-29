@@ -442,15 +442,22 @@ h1,h2,h3{line-height:1.1;font-family:var(--head);color:var(--ink);margin:0;lette
     core.appendChild(c);
   });
 
-  // closed bud by default; hover (or tap / keyboard focus) opens it and shows the note
-  document.getElementById('hint').textContent=matchMedia('(hover:none)').matches?'tap me':'hover me';
-  var f=document.getElementById('flower'),g=f.parentNode.parentNode,touch=matchMedia('(hover:none)').matches;
+  // Phones, tablets, and touch-capable devices use tap to open and close.
+  var f=document.getElementById('flower'),g=f.parentNode.parentNode,lastPointer='';
+  var tapMode=matchMedia('(max-width:1024px), (hover:none), (any-pointer:coarse)');
+  var hint=document.getElementById('hint');
   function set(on){f.classList.toggle('open',on);g.classList.toggle('on',on);f.setAttribute('aria-expanded',on)}
-  f.addEventListener('mouseenter',function(){if(!touch)set(true)});
-  f.addEventListener('mouseleave',function(){if(!touch)set(false)});
-  f.addEventListener('focus',function(){if(!touch)set(true)});
+  function updateHint(){hint.textContent=tapMode.matches?'tap me':'hover me';set(false)}
+  updateHint();
+  if(tapMode.addEventListener)tapMode.addEventListener('change',updateHint);
+  else if(tapMode.addListener)tapMode.addListener(updateHint);
+  f.addEventListener('pointerdown',function(e){lastPointer=e.pointerType});
+  f.addEventListener('pointerenter',function(e){if(!tapMode.matches&&e.pointerType==='mouse')set(true)});
+  f.addEventListener('pointerleave',function(e){if(!tapMode.matches&&e.pointerType==='mouse')set(false)});
   f.addEventListener('blur',function(){set(false)});
-  f.addEventListener('click',function(){if(touch)set(!f.classList.contains('open'))});
+  f.addEventListener('click',function(e){
+    if(tapMode.matches||e.detail===0||lastPointer==='touch'||lastPointer==='pen')set(!f.classList.contains('open'));
+  });
 })();
 </script>
 </body>
