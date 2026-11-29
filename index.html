@@ -159,7 +159,7 @@ h1,h2,h3{line-height:1.1;font-family:var(--head);color:var(--ink);margin:0;lette
 .scroll-enter.is-pending{opacity:0;transform:translateY(10px)}
 .scroll-enter.is-visible{animation:fade .6s ease both}
 @supports (animation-timeline: view()){
-  .card.can-stack:not(.scroll-enter){animation:sink linear both;animation-timeline:view();animation-range:exit-crossing 0% exit-crossing 60%}
+  .card.can-stack:not(.is-tall):not(.scroll-enter){animation:sink linear both;animation-timeline:view();animation-range:exit-crossing 0% exit-crossing 60%}
   @keyframes sink{to{transform:scale(.94);filter:brightness(.97)}}
 }
 
@@ -322,16 +322,18 @@ h1,h2,h3{line-height:1.1;font-family:var(--head);color:var(--ink);margin:0;lette
 <script>
 (function(){
 
-  // Reveal once on entry. Cards only stack when their full height fits the screen.
+  // Tall cards scroll to their bottom before pinning, then the next card slides over them.
   (function(){
     var reduced=matchMedia('(prefers-reduced-motion: reduce)');
     var cards=Array.from(document.querySelectorAll('.card')),queued=false;
     function layout(){
       queued=false;
       cards.forEach(function(card,i){
-        var top=28+i*16;
+        var preferredTop=28+i*16;
+        var top=Math.min(preferredTop,innerHeight-card.offsetHeight-24);
         card.style.setProperty('--stack-top',top+'px');
-        card.classList.toggle('can-stack',!reduced.matches&&card.offsetHeight+top+24<=innerHeight);
+        card.classList.toggle('is-tall',top<preferredTop);
+        card.classList.toggle('can-stack',!reduced.matches);
       });
     }
     function scheduleLayout(){if(!queued){queued=true;requestAnimationFrame(layout)}}
@@ -354,7 +356,7 @@ h1,h2,h3{line-height:1.1;font-family:var(--head);color:var(--ink);margin:0;lette
       observer=new IntersectionObserver(function(entries){
         entries.forEach(function(entry){if(entry.isIntersecting){show(entry.target);observer.unobserve(entry.target)}});
       },{threshold:0,rootMargin:'0px 0px -24px 0px'});
-      document.querySelectorAll('.reveal,.card').forEach(function(el){
+      document.querySelectorAll('.reveal').forEach(function(el){
         el.classList.add('scroll-enter','is-pending');observer.observe(el);
       });
     }
